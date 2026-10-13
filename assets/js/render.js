@@ -1,4 +1,4 @@
-import { hexToRgba } from './state.js';
+import { getTextBoxMetrics, hexToRgba } from './state.js';
 
 export function resizeCanvasDisplay(app) {
   app.canvas.width = app.state.canvasWidth;
@@ -131,10 +131,11 @@ export function renderCanvas(app) {
     ctx.restore();
   }
 
-  const textObj = app.state.elements.text_main;
-  if (textObj && textObj.text.trim()) {
-    drawTextLayer(app, textObj);
-  }
+  Object.values(app.state.elements).forEach((el) => {
+    if (el && el.type === 'text' && el.text && el.text.trim()) {
+      drawTextLayer(app, el);
+    }
+  });
 
   requestAnimationFrame(() => renderCanvas(app));
 }
@@ -202,58 +203,52 @@ function drawTextLayer(app, t) {
   const { ctx } = app;
   ctx.save();
   ctx.font = `800 ${t.fontSize}px '${t.fontFamily}', sans-serif`;
-  ctx.textBaseline = 'top';
+  ctx.textBaseline = 'middle';
 
-  const lines = t.text.split('\n');
-  const lineHeightPx = t.fontSize * t.lineHeight;
-
-  let maxLineWidth = 0;
-  const measuredLines = lines.map((lineStr) => {
-    const words = lineStr.split(' ');
-    let currentLineWidth = 0;
-    const wordMeasurements = words.map((word) => {
-      const wWidth = ctx.measureText(word + ' ').width;
-      currentLineWidth += wWidth;
-      return { word, width: wWidth };
-    });
-    if (currentLineWidth > maxLineWidth) maxLineWidth = currentLineWidth;
-    return { words: wordMeasurements, totalWidth: currentLineWidth };
-  });
-
-  const totalHeight = measuredLines.length * lineHeightPx;
+  const pad = t.bgPadding || 16;
+  const measured = getTextBoxMetrics(ctx, t);
+  const boxW = Math.max(180, Math.max(t.boxWidth || 0, measured.width));
+  const boxH = Math.max(60, Math.max(t.boxHeight || 0, measured.height));
+  const boxX = t.x;
+  const boxY = t.y;
 
   if (t.showBg) {
-    ctx.save();
-    const pad = t.bgPadding;
-    const boxX = t.x - pad;
-    const boxY = t.y - pad;
-    const boxW = maxLineWidth + pad * 2;
-    const boxH = totalHeight + pad * 2;
-
-    ctx.fillStyle = hexToRgba(t.bgColor, t.bgOpacity);
+    ctx.fillStyle = hexToRgba(t.bgColor || '#000000', t.bgOpacity ?? 0.8);
     ctx.beginPath();
-    ctx.roundRect(boxX, boxY, boxW, boxH, t.bgRadius);
+    ctx.roundRect(boxX, boxY, boxW, boxH, t.bgRadius || 12);
     ctx.fill();
-    ctx.restore();
   }
 
-  measuredLines.forEach((lineData, lineIdx) => {
-    const currentY = t.y + lineIdx * lineHeightPx;
-    let currentX = t.x;
+  const align = t.textAlign || 'center';
+  const lineHeightPx = (t.fontSize || 54) * (t.lineHeight || 1.25);
+  const highlightMap = t.wordHighlights || {};
 
-    lineData.words.forEach((item) => {
-      const cleanWord = item.word.replace(/[^a-zA-Z0-9]/g, '');
-      const highlightColor = t.wordHighlights[cleanWord] || t.wordHighlights[item.word];
+  measured.lines.forEach((line, index) => {
+    const words = line.split(/\s+/).filter(Boolean);
+    if (!words.length) return;
 
-      ctx.fillStyle = highlightColor || t.textColor;
-      ctx.fillText(item.word, currentX, currentY);
-      currentX += item.width;
+    const lineWidth = words.reduce((total, word) => total + ctx.measureText(word + ' ').width, 0);
+    let cursorX = boxX + pad;
+
+    if (align === 'center') {
+      cursorX = boxX + boxW / 2 - lineWidth / 2;
+    } else if (align === 'right') {
+      cursorX = boxX + boxW - pad - lineWidth;
+    }
+
+    const textY = boxY + pad + lineHeightPx * (index + 0.5);
+    words.forEach((word) => {
+      const cleanWord = word.replace(/[^a-zA-Z0-9]/g, '');
+      const wordColor = highlightMap[cleanWord] || highlightMap[word] || t.textColor || '#ffffff';
+      ctx.fillStyle = wordColor;
+      ctx.textAlign = align === 'center' ? 'left' : align === 'right' ? 'left' : 'left';
+      ctx.fillText(word, cursorX, textY);
+      cursorX += ctx.measureText(word + ' ').width;
     });
   });
 
-  if (app.state.selectedLayerId === 'text_main') {
-    const pad = t.showBg ? t.bgPadding : 8;
-    drawBoundingOutline(app, t.x - pad, t.y - pad, maxLineWidth + pad * 2, totalHeight + pad * 2);
+  if (app.state.selectedLayerId === t.id) {
+    drawBoundingOutline(app, boxX, boxY, boxW, boxH);
   }
 
   ctx.restore();
@@ -267,10 +262,21 @@ function drawBoundingOutline(app, x, y, w, h) {
   ctx.setLineDash([6, 4]);
   ctx.strokeRect(x, y, w, h);
 
+  const handles = [
+    [x, y],
+    [x + w / 2, y],
+    [x + w, y],
+    [x, y + h / 2],
+    [x + w, y + h / 2],
+    [x, y + h],
+    [x + w / 2, y + h],
+    [x + w, y + h]
+  ];
+
+  ctx.setLineDash([]);
   ctx.fillStyle = '#ffffff';
-  ctx.fillRect(x - 5, y - 5, 10, 10);
-  ctx.fillRect(x + w - 5, y - 5, 10, 10);
-  ctx.fillRect(x - 5, y + h - 5, 10, 10);
-  ctx.fillRect(x + w - 5, y + h - 5, 10, 10);
+  handles.forEach(([hx, hy]) => {
+    ctx.fillRect(hx - 5, hy - 5, 10, 10);
+  });
   ctx.restore();
 }

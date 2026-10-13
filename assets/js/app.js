@@ -21,6 +21,7 @@ document.addEventListener('DOMContentLoaded', () => {
     isPinching: false,
     zoom: 1,
     dragOffset: { x: 0, y: 0 },
+    resizeInfo: null,
     pinchStartDistance: 0,
     pinchStartZoom: 1,
     activePointers: new Map(),

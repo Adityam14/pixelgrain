@@ -17,18 +17,21 @@ export function createInitialState() {
         fontSize: 54,
         lineHeight: 1.25,
         textColor: '#ffffff',
+        textAlign: 'center',
         showBg: true,
         bgColor: '#000000',
         bgOpacity: 0.8,
         bgPadding: 16,
         bgRadius: 12,
+        boxWidth: 0,
+        boxHeight: 0,
         wordHighlights: {}
       },
       inset_frame: {
         id: 'inset_frame',
         name: 'Inset Media Frame',
         type: 'inset',
-        visible: true,
+        visible: false,
         shape: 'circle',
         size: 380,
         x: 540,
@@ -78,7 +81,7 @@ export function createInitialState() {
         visible: true,
         x: 70,
         y: 860,
-        width: 90,
+        width: 850,
         thickness: 4,
         color: '#f43f5e',
         opacity: 1.0,
@@ -145,8 +148,70 @@ export function renderLayerChips(app) {
   });
 }
 
+export function getActiveTextLayer(app) {
+  if (app.state.selectedLayerId && app.state.elements[app.state.selectedLayerId]?.type === 'text') {
+    return app.state.elements[app.state.selectedLayerId];
+  }
+
+  const firstText = Object.values(app.state.elements).find((el) => el.type === 'text');
+  return firstText || app.state.elements.text_main || null;
+}
+
+export function getTextBoxMetrics(ctx, layer) {
+  const safeText = (layer.text || '').trim() || 'Text';
+  const rawLines = safeText.split(/\n/);
+  const padding = layer.bgPadding || 16;
+  const lineHeight = (layer.fontSize || 54) * (layer.lineHeight || 1.25);
+  const preferredWidth = Math.max(180, layer.boxWidth || 360);
+  const wrappedLines = [];
+
+  rawLines.forEach((rawLine) => {
+    const words = rawLine ? rawLine.split(/\s+/) : [''];
+    let current = '';
+
+    words.forEach((word) => {
+      if (!word) return;
+      const candidate = current ? `${current} ${word}` : word;
+      const candidateWidth = ctx.measureText(candidate).width;
+      const currentWidth = current ? ctx.measureText(current).width : 0;
+
+      if (!current) {
+        current = word;
+      } else if (candidateWidth <= preferredWidth) {
+        current = candidate;
+      } else {
+        wrappedLines.push(current);
+        current = word;
+      }
+
+      if (currentWidth > preferredWidth && candidateWidth > preferredWidth && currentWidth <= preferredWidth) {
+        wrappedLines.push(current);
+        current = word;
+      }
+    });
+
+    if (current) wrappedLines.push(current);
+  });
+
+  let maxWidth = 0;
+  wrappedLines.forEach((line) => {
+    maxWidth = Math.max(maxWidth, ctx.measureText(line).width);
+  });
+
+  const width = Math.max(180, maxWidth + padding * 2, layer.boxWidth || 0);
+  const height = Math.max(60, (wrappedLines.length || 1) * lineHeight + padding * 2, layer.boxHeight || 0);
+
+  return {
+    lines: wrappedLines.length ? wrappedLines : ['Text'],
+    width,
+    height,
+    pad: padding,
+    lineHeight
+  };
+}
+
 export function syncControlsWithSelectedLayer(app) {
-  const text = app.state.elements.text_main;
+  const text = getActiveTextLayer(app) || app.state.elements.text_main;
   if (text) {
     const mainTextInput = document.getElementById('mainTextInput');
     const fontFamilySelect = document.getElementById('fontFamilySelect');
@@ -162,19 +227,31 @@ export function syncControlsWithSelectedLayer(app) {
     if (mainTextInput) mainTextInput.value = text.text;
     if (fontFamilySelect) fontFamilySelect.value = text.fontFamily;
     if (fontSize) fontSize.value = text.fontSize;
-    document.getElementById('fontSizeVal').innerText = `${text.fontSize}px`;
+    const fontSizeVal = document.getElementById('fontSizeVal');
+    if (fontSizeVal) fontSizeVal.innerText = `${text.fontSize}px`;
     if (lineHeight) lineHeight.value = text.lineHeight;
-    document.getElementById('lineHeightVal').innerText = text.lineHeight.toFixed(2);
+    const lineHeightVal = document.getElementById('lineHeightVal');
+    if (lineHeightVal) lineHeightVal.innerText = text.lineHeight.toFixed(2);
     if (textColorPicker) textColorPicker.value = text.textColor;
-
     if (textBgToggle) textBgToggle.checked = text.showBg;
     if (textBgColorPicker) textBgColorPicker.value = text.bgColor;
     if (textBgOpacity) textBgOpacity.value = text.bgOpacity;
-    document.getElementById('textBgOpacityVal').innerText = `${Math.round(text.bgOpacity * 100)}%`;
+    const bgOpacityVal = document.getElementById('textBgOpacityVal');
+    if (bgOpacityVal) bgOpacityVal.innerText = `${Math.round(text.bgOpacity * 100)}%`;
     if (textBgPadding) textBgPadding.value = text.bgPadding;
-    document.getElementById('textBgPaddingVal').innerText = `${text.bgPadding}px`;
+    const bgPaddingVal = document.getElementById('textBgPaddingVal');
+    if (bgPaddingVal) bgPaddingVal.innerText = `${text.bgPadding}px`;
     if (textBgRadius) textBgRadius.value = text.bgRadius;
-    document.getElementById('textBgRadiusVal').innerText = `${text.bgRadius}px`;
+    const bgRadiusVal = document.getElementById('textBgRadiusVal');
+    if (bgRadiusVal) bgRadiusVal.innerText = `${text.bgRadius}px`;
+
+    document.querySelectorAll('.align-btn').forEach((btn) => {
+      const isActive = btn.dataset.align === (text.textAlign || 'center');
+      btn.classList.toggle('bg-rose-500/20', isActive);
+      btn.classList.toggle('border-rose-500', isActive);
+      btn.classList.toggle('text-rose-300', isActive);
+      btn.classList.toggle('text-slate-300', !isActive);
+    });
 
     updateWordHighlightPills(app);
   }
@@ -267,8 +344,8 @@ export function updateWordHighlightPills(app) {
   if (!container) return;
 
   container.innerHTML = '';
-  const text = app.state.elements.text_main;
-  if (!text) return;
+  const text = getActiveTextLayer(app) || app.state.elements.text_main;
+  if (!text || text.type !== 'text') return;
 
   const words = text.text.split(/\s+/).filter((word) => word.trim().length > 0);
 
