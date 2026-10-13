@@ -1,0 +1,274 @@
+import { hexToRgba } from './state.js';
+
+export function resizeCanvasDisplay(app) {
+  app.canvas.width = app.state.canvasWidth;
+  app.canvas.height = app.state.canvasHeight;
+
+  const wrapper = document.getElementById('canvasWrapper');
+  const maxH = wrapper.parentElement.clientHeight - 80;
+  const maxW = wrapper.parentElement.clientWidth - 80;
+
+  const ratio = app.state.canvasWidth / app.state.canvasHeight;
+  let displayH = maxH;
+  let displayW = displayH * ratio;
+
+  if (displayW > maxW) {
+    displayW = maxW;
+    displayH = displayW / ratio;
+  }
+
+  app.canvas.style.width = `${displayW}px`;
+  app.canvas.style.height = `${displayH}px`;
+}
+
+export function renderCanvas(app) {
+  const { ctx } = app;
+  ctx.fillStyle = app.state.bgColor;
+  ctx.fillRect(0, 0, app.canvas.width, app.canvas.height);
+
+  if (app.isBgVideo && app.bgVideo.readyState >= 2) {
+    drawCoverFitMedia(app, app.bgVideo);
+  } else if (app.bgImage && app.bgImage.complete) {
+    drawCoverFitMedia(app, app.bgImage);
+  }
+
+  if (app.state.overlayOpacity > 0) {
+    ctx.fillStyle = `rgba(15, 23, 42, ${app.state.overlayOpacity})`;
+    ctx.fillRect(0, 0, app.canvas.width, app.canvas.height);
+  }
+
+  const inset = app.state.elements.inset_frame;
+  if (inset && inset.visible) {
+    drawInsetFrameLayer(app, inset);
+  }
+
+  Object.values(app.state.elements).forEach((el) => {
+    if (el.type === 'divider' && el.visible) {
+      ctx.save();
+      ctx.strokeStyle = el.color;
+      ctx.globalAlpha = el.opacity || 1.0;
+      ctx.lineWidth = el.thickness || 4;
+
+      if (el.style === 'dashed') ctx.setLineDash([12, 8]);
+      else if (el.style === 'dotted') ctx.setLineDash([4, 6]);
+      else ctx.setLineDash([]);
+
+      ctx.beginPath();
+      ctx.moveTo(el.x, el.y);
+      ctx.lineTo(el.x + el.width, el.y);
+      ctx.stroke();
+
+      if (app.state.selectedLayerId === el.id) {
+        drawBoundingOutline(app, el.x - 5, el.y - 10, el.width + 10, (el.thickness || 4) + 16);
+      }
+      ctx.restore();
+    }
+  });
+
+  const handle = app.state.elements.brand_handle;
+  if (handle && handle.visible && handle.text) {
+    ctx.save();
+    ctx.font = `600 ${handle.fontSize || 18}px 'Inter', sans-serif`;
+    const textMetrics = ctx.measureText(handle.text);
+    const padX = handle.showBg ? (handle.bgPadding || 18) : 8;
+    const boxW = handle.showBg ? textMetrics.width + padX * 2 : textMetrics.width + 12;
+    const boxH = handle.showBg ? (handle.fontSize || 18) + (handle.bgPadding || 18) : (handle.fontSize || 18) + 8;
+    const posX = handle.x - boxW / 2;
+    const posY = handle.y - boxH / 2;
+
+    if (handle.showBg) {
+      ctx.fillStyle = hexToRgba(handle.bgColor || '#0b1324', handle.bgOpacity ?? 0.8);
+      ctx.beginPath();
+      ctx.roundRect(posX, posY, boxW, boxH, handle.bgRadius || 18);
+      ctx.fill();
+      ctx.strokeStyle = 'rgba(255, 255, 255, 0.18)';
+      ctx.lineWidth = 1;
+      ctx.stroke();
+    }
+
+    ctx.fillStyle = handle.textColor || '#ffffff';
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.fillText(handle.text, handle.x, handle.y);
+
+    if (app.state.selectedLayerId === 'brand_handle') {
+      drawBoundingOutline(app, posX - 4, posY - 4, boxW + 8, boxH + 8);
+    }
+    ctx.restore();
+  }
+
+  const swipe = app.state.elements.brand_swipe;
+  if (swipe && swipe.visible && swipe.text) {
+    ctx.save();
+    ctx.font = `700 ${swipe.fontSize || 13}px 'Inter', sans-serif`;
+    const metrics = ctx.measureText(swipe.text);
+    const padX = swipe.showBg ? (swipe.bgPadding || 12) : 4;
+    const boxW = swipe.showBg ? metrics.width + padX * 2 : metrics.width + 10;
+    const boxH = swipe.showBg ? (swipe.fontSize || 13) + (swipe.bgPadding || 12) : (swipe.fontSize || 13) + 8;
+    const boxX = swipe.x - boxW;
+    const boxY = swipe.y - boxH / 2;
+
+    if (swipe.showBg) {
+      ctx.fillStyle = hexToRgba(swipe.bgColor || '#0b1324', swipe.bgOpacity ?? 0.85);
+      ctx.beginPath();
+      ctx.roundRect(boxX, boxY, boxW, boxH, swipe.bgRadius || 16);
+      ctx.fill();
+      ctx.strokeStyle = 'rgba(255, 255, 255, 0.18)';
+      ctx.lineWidth = 1;
+      ctx.stroke();
+    }
+
+    ctx.fillStyle = swipe.textColor || '#ffffff';
+    ctx.textAlign = 'right';
+    ctx.textBaseline = 'middle';
+    ctx.fillText(swipe.text, swipe.x, swipe.y);
+
+    if (app.state.selectedLayerId === 'brand_swipe') {
+      drawBoundingOutline(app, boxX - 6, boxY - 6, boxW + 12, boxH + 12);
+    }
+    ctx.restore();
+  }
+
+  const textObj = app.state.elements.text_main;
+  if (textObj && textObj.text.trim()) {
+    drawTextLayer(app, textObj);
+  }
+
+  requestAnimationFrame(() => renderCanvas(app));
+}
+
+function drawCoverFitMedia(app, media) {
+  const { ctx } = app;
+  const mw = media.videoWidth || media.width;
+  const mh = media.videoHeight || media.height;
+  if (!mw || !mh) return;
+
+  const scale = Math.max(app.canvas.width / mw, app.canvas.height / mh);
+  const nw = mw * scale;
+  const nh = mh * scale;
+  const x = (app.canvas.width - nw) / 2;
+  const y = (app.canvas.height - nh) / 2;
+
+  ctx.drawImage(media, x, y, nw, nh);
+}
+
+function drawInsetFrameLayer(app, inset) {
+  const { ctx } = app;
+  ctx.save();
+  const size = inset.size;
+
+  ctx.beginPath();
+  if (inset.shape === 'circle') ctx.arc(inset.x, inset.y, size / 2, 0, Math.PI * 2);
+  else if (inset.shape === 'square') ctx.rect(inset.x - size / 2, inset.y - size / 2, size, size);
+  else ctx.roundRect(inset.x - size / 2, inset.y - size / 2, size, size, 28);
+  ctx.closePath();
+
+  ctx.save();
+  ctx.clip();
+  ctx.fillStyle = '#1e293b';
+  ctx.fill();
+
+  const media = app.isInsetVideo ? app.insetVideo : app.insetImage;
+  if (media && ((app.isInsetVideo && app.insetVideo.readyState >= 2) || (!app.isInsetVideo && media.complete))) {
+    const mw = media.videoWidth || media.width;
+    const mh = media.videoHeight || media.height;
+    const baseScale = Math.max(size / mw, size / mh);
+    const finalScale = baseScale * inset.zoom;
+    const nw = mw * finalScale;
+    const nh = mh * finalScale;
+    const imgX = inset.x - nw / 2 + inset.panX;
+    const imgY = inset.y - nh / 2 + inset.panY;
+
+    ctx.drawImage(media, imgX, imgY, nw, nh);
+  }
+  ctx.restore();
+
+  if (inset.borderWidth > 0) {
+    ctx.lineWidth = inset.borderWidth;
+    ctx.strokeStyle = inset.borderColor;
+    ctx.stroke();
+  }
+
+  if (app.state.selectedLayerId === 'inset_frame') {
+    drawBoundingOutline(app, inset.x - size / 2 - 8, inset.y - size / 2 - 8, size + 16, size + 16);
+  }
+
+  ctx.restore();
+}
+
+function drawTextLayer(app, t) {
+  const { ctx } = app;
+  ctx.save();
+  ctx.font = `800 ${t.fontSize}px '${t.fontFamily}', sans-serif`;
+  ctx.textBaseline = 'top';
+
+  const lines = t.text.split('\n');
+  const lineHeightPx = t.fontSize * t.lineHeight;
+
+  let maxLineWidth = 0;
+  const measuredLines = lines.map((lineStr) => {
+    const words = lineStr.split(' ');
+    let currentLineWidth = 0;
+    const wordMeasurements = words.map((word) => {
+      const wWidth = ctx.measureText(word + ' ').width;
+      currentLineWidth += wWidth;
+      return { word, width: wWidth };
+    });
+    if (currentLineWidth > maxLineWidth) maxLineWidth = currentLineWidth;
+    return { words: wordMeasurements, totalWidth: currentLineWidth };
+  });
+
+  const totalHeight = measuredLines.length * lineHeightPx;
+
+  if (t.showBg) {
+    ctx.save();
+    const pad = t.bgPadding;
+    const boxX = t.x - pad;
+    const boxY = t.y - pad;
+    const boxW = maxLineWidth + pad * 2;
+    const boxH = totalHeight + pad * 2;
+
+    ctx.fillStyle = hexToRgba(t.bgColor, t.bgOpacity);
+    ctx.beginPath();
+    ctx.roundRect(boxX, boxY, boxW, boxH, t.bgRadius);
+    ctx.fill();
+    ctx.restore();
+  }
+
+  measuredLines.forEach((lineData, lineIdx) => {
+    const currentY = t.y + lineIdx * lineHeightPx;
+    let currentX = t.x;
+
+    lineData.words.forEach((item) => {
+      const cleanWord = item.word.replace(/[^a-zA-Z0-9]/g, '');
+      const highlightColor = t.wordHighlights[cleanWord] || t.wordHighlights[item.word];
+
+      ctx.fillStyle = highlightColor || t.textColor;
+      ctx.fillText(item.word, currentX, currentY);
+      currentX += item.width;
+    });
+  });
+
+  if (app.state.selectedLayerId === 'text_main') {
+    const pad = t.showBg ? t.bgPadding : 8;
+    drawBoundingOutline(app, t.x - pad, t.y - pad, maxLineWidth + pad * 2, totalHeight + pad * 2);
+  }
+
+  ctx.restore();
+}
+
+function drawBoundingOutline(app, x, y, w, h) {
+  const { ctx } = app;
+  ctx.save();
+  ctx.strokeStyle = '#f43f5e';
+  ctx.lineWidth = 2;
+  ctx.setLineDash([6, 4]);
+  ctx.strokeRect(x, y, w, h);
+
+  ctx.fillStyle = '#ffffff';
+  ctx.fillRect(x - 5, y - 5, 10, 10);
+  ctx.fillRect(x + w - 5, y - 5, 10, 10);
+  ctx.fillRect(x - 5, y + h - 5, 10, 10);
+  ctx.fillRect(x + w - 5, y + h - 5, 10, 10);
+  ctx.restore();
+}
