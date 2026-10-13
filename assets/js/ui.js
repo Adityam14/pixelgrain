@@ -5,6 +5,28 @@ import { resizeCanvasDisplay } from './render.js';
 export function bindUiEvents(app) {
   const { canvas } = app;
 
+  const clampZoom = (value) => Math.min(2.2, Math.max(0.75, value));
+
+  const getCanvasPointFromEvent = (event) => {
+    const rect = canvas.getBoundingClientRect();
+    const scaleX = canvas.width / rect.width;
+    const scaleY = canvas.height / rect.height;
+    return {
+      x: (event.clientX - rect.left) * scaleX,
+      y: (event.clientY - rect.top) * scaleY
+    };
+  };
+
+  const getPointerDistance = (a, b) => Math.hypot(a.clientX - b.clientX, a.clientY - b.clientY);
+
+  const updateZoom = (nextZoom) => {
+    app.zoom = clampZoom(nextZoom);
+    resizeCanvasDisplay(app);
+  };
+
+  document.getElementById('zoomInBtn').addEventListener('click', () => updateZoom(app.zoom + 0.15));
+  document.getElementById('zoomOutBtn').addEventListener('click', () => updateZoom(app.zoom - 0.15));
+
   document.querySelectorAll('.tab-btn').forEach((btn) => {
     btn.addEventListener('click', () => {
       document.querySelectorAll('.tab-btn').forEach((b) => {
@@ -368,12 +390,22 @@ export function bindUiEvents(app) {
     document.getElementById('deleteSelectedBtn').click();
   });
 
-  canvas.addEventListener('mousedown', (e) => {
-    const rect = canvas.getBoundingClientRect();
-    const scaleX = canvas.width / rect.width;
-    const scaleY = canvas.height / rect.height;
-    const mouseX = (e.clientX - rect.left) * scaleX;
-    const mouseY = (e.clientY - rect.top) * scaleY;
+  canvas.addEventListener('pointerdown', (e) => {
+    canvas.setPointerCapture(e.pointerId);
+    app.activePointers.set(e.pointerId, e);
+
+    if (app.activePointers.size === 2) {
+      const [first, second] = [...app.activePointers.values()];
+      app.isPinching = true;
+      app.isDragging = false;
+      app.pinchStartDistance = getPointerDistance(first, second);
+      app.pinchStartZoom = app.zoom;
+      return;
+    }
+
+    const point = getCanvasPointFromEvent(e);
+    const mouseX = point.x;
+    const mouseY = point.y;
 
     let hit = null;
 
@@ -428,27 +460,44 @@ export function bindUiEvents(app) {
     }
   });
 
-  canvas.addEventListener('mousemove', (e) => {
-    if (!app.isDragging || !app.state.selectedLayerId) return;
-    const rect = canvas.getBoundingClientRect();
-    const scaleX = canvas.width / rect.width;
-    const scaleY = canvas.height / rect.height;
-    const mouseX = (e.clientX - rect.left) * scaleX;
-    const mouseY = (e.clientY - rect.top) * scaleY;
+  canvas.addEventListener('pointermove', (e) => {
+    if (app.activePointers.has(e.pointerId)) {
+      app.activePointers.set(e.pointerId, e);
+    }
 
+    if (app.activePointers.size === 2 && app.isPinching) {
+      const [first, second] = [...app.activePointers.values()];
+      const nextDistance = getPointerDistance(first, second);
+      if (nextDistance > 0) {
+        const nextZoom = app.pinchStartZoom * (nextDistance / app.pinchStartDistance);
+        updateZoom(nextZoom);
+      }
+      return;
+    }
+
+    if (!app.isDragging || !app.state.selectedLayerId) return;
+    const point = getCanvasPointFromEvent(e);
     const target = app.state.elements[app.state.selectedLayerId];
     if (target) {
-      target.x = Math.round(mouseX - app.dragOffset.x);
-      target.y = Math.round(mouseY - app.dragOffset.y);
+      target.x = Math.round(point.x - app.dragOffset.x);
+      target.y = Math.round(point.y - app.dragOffset.y);
     }
   });
 
-  window.addEventListener('mouseup', () => {
-    if (app.isDragging) {
+  const endPointerInteraction = () => {
+    if (app.isDragging || app.isPinching) {
       app.isDragging = false;
+      app.isPinching = false;
+      app.pinchStartDistance = 0;
+      app.pinchStartZoom = app.zoom;
       saveHistoryState(app);
     }
-  });
+    app.activePointers.clear();
+  };
+
+  canvas.addEventListener('pointerup', endPointerInteraction);
+  canvas.addEventListener('pointercancel', endPointerInteraction);
+  window.addEventListener('pointerup', endPointerInteraction);
 
   window.addEventListener('keydown', (e) => {
     if (e.target.tagName === 'INPUT' || e.target.tagName === 'TEXTAREA') return;

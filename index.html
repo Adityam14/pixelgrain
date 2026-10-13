@@ -61,6 +61,15 @@
           <i class="fa-solid fa-video"></i> Record Reel (WebM)
         </button>
 
+        <div class="flex items-center gap-1.5">
+          <button id="zoomOutBtn" class="w-9 h-9 rounded-lg border border-slate-700/80 bg-slate-800/70 hover:bg-slate-700 text-slate-200 flex items-center justify-center transition" title="Zoom out">
+            <i class="fa-solid fa-minus text-xs"></i>
+          </button>
+          <button id="zoomInBtn" class="w-9 h-9 rounded-lg border border-slate-700/80 bg-slate-800/70 hover:bg-slate-700 text-slate-200 flex items-center justify-center transition" title="Zoom in">
+            <i class="fa-solid fa-plus text-xs"></i>
+          </button>
+        </div>
+
         <div class="relative">
           <button id="themeSettingsBtn" class="w-10 h-10 rounded-xl border border-slate-700/80 bg-slate-800/70 hover:bg-slate-700 text-slate-200 flex items-center justify-center transition" title="Theme settings">
             <i class="fa-solid fa-gear text-sm"></i>
@@ -75,17 +84,17 @@
             <div class="space-y-3">
               <div class="flex items-center justify-between">
                 <label class="text-[11px] text-slate-300">Primary Accent</label>
-                <input type="color" id="themeAccentColor" value="#2a9dff" class="w-9 h-9 rounded-lg border border-slate-700 bg-slate-800 p-0.5" />
+                <input type="color" id="themeAccentColor" value="#5d8fd8" class="w-9 h-9 rounded-lg border border-slate-700 bg-slate-800 p-0.5" />
               </div>
 
               <div class="flex items-center justify-between">
                 <label class="text-[11px] text-slate-300">Soft Accent</label>
-                <input type="color" id="themeAccentSoftColor" value="#6fe7ff" class="w-9 h-9 rounded-lg border border-slate-700 bg-slate-800 p-0.5" />
+                <input type="color" id="themeAccentSoftColor" value="#a9d4f8" class="w-9 h-9 rounded-lg border border-slate-700 bg-slate-800 p-0.5" />
               </div>
 
               <div class="flex items-center justify-between">
                 <label class="text-[11px] text-slate-300">Teal Accent</label>
-                <input type="color" id="themeStrongColor" value="#1dd3b0" class="w-9 h-9 rounded-lg border border-slate-700 bg-slate-800 p-0.5" />
+                <input type="color" id="themeStrongColor" value="#57b7aa" class="w-9 h-9 rounded-lg border border-slate-700 bg-slate-800 p-0.5" />
               </div>
 
               <div class="flex items-center justify-between">

@@ -19,6 +19,8 @@ export function resizeCanvasDisplay(app) {
 
   app.canvas.style.width = `${displayW}px`;
   app.canvas.style.height = `${displayH}px`;
+  app.canvas.style.transform = `scale(${app.zoom || 1})`;
+  app.canvas.style.transformOrigin = 'center center';
 }
 
 export function renderCanvas(app) {

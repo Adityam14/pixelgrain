@@ -18,18 +18,23 @@ document.addEventListener('DOMContentLoaded', () => {
     historyStack: [],
     historyStep: -1,
     isDragging: false,
+    isPinching: false,
+    zoom: 1,
     dragOffset: { x: 0, y: 0 },
+    pinchStartDistance: 0,
+    pinchStartZoom: 1,
+    activePointers: new Map(),
     recordedChunks: [],
     mediaRecorder: null
   };
 
   const defaultTheme = {
-    accent: '#2a9dff',
-    accentSoft: '#6fe7ff',
-    strong: '#1dd3b0',
+    accent: '#5d8fd8',
+    accentSoft: '#a9d4f8',
+    strong: '#57b7aa',
     dark: '#071827',
-    panel: '#0e1d2d',
-    panelStrong: '#11263e'
+    panel: '#11263b',
+    panelStrong: '#16364d'
   };
 
   const root = document.documentElement;

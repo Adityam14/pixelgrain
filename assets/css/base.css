@@ -1,10 +1,10 @@
 :root {
   --brand-dark: #071827;
-  --brand-panel: #0e1d2d;
-  --brand-panel-strong: #11263e;
-  --brand-accent: #2a9dff;
-  --brand-accent-soft: #6fe7ff;
-  --brand-strong: #1dd3b0;
+  --brand-panel: #11263b;
+  --brand-panel-strong: #16364d;
+  --brand-accent: #5d8fd8;
+  --brand-accent-soft: #a9d4f8;
+  --brand-strong: #57b7aa;
   --brand-border: rgba(148, 163, 184, 0.22);
   --brand-text: #e2e8f0;
   --brand-muted: #94a3b8;
@@ -31,6 +31,10 @@ body {
 #canvasWrapper {
   width: 100%;
   max-width: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  overflow: visible;
 }
 
 #mainCanvas {
@@ -38,6 +42,11 @@ body {
   max-height: 100%;
   height: auto;
   width: auto;
+  touch-action: none;
+  user-select: none;
+  display: block;
+  transition: transform 0.12s ease-out;
+  transform-origin: center center;
 }
 
 @media (max-width: 1024px) {
