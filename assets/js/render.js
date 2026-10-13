@@ -207,8 +207,8 @@ function drawTextLayer(app, t) {
 
   const pad = t.bgPadding || 16;
   const measured = getTextBoxMetrics(ctx, t);
-  const boxW = Math.max(180, Math.max(t.boxWidth || 0, measured.width));
-  const boxH = Math.max(60, Math.max(t.boxHeight || 0, measured.height));
+  const boxW = Math.max(180, t.boxWidth || measured.width);
+  const boxH = Math.max(60, t.boxHeight || measured.height);
   const boxX = t.x;
   const boxY = t.y;
 
@@ -241,7 +241,7 @@ function drawTextLayer(app, t) {
       const cleanWord = word.replace(/[^a-zA-Z0-9]/g, '');
       const wordColor = highlightMap[cleanWord] || highlightMap[word] || t.textColor || '#ffffff';
       ctx.fillStyle = wordColor;
-      ctx.textAlign = align === 'center' ? 'left' : align === 'right' ? 'left' : 'left';
+      ctx.textAlign = 'left';
       ctx.fillText(word, cursorX, textY);
       cursorX += ctx.measureText(word + ' ').width;
     });

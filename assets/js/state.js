@@ -162,7 +162,8 @@ export function getTextBoxMetrics(ctx, layer) {
   const rawLines = safeText.split(/\n/);
   const padding = layer.bgPadding || 16;
   const lineHeight = (layer.fontSize || 54) * (layer.lineHeight || 1.25);
-  const preferredWidth = Math.max(180, layer.boxWidth || 360);
+  const explicitWidth = layer.boxWidth && layer.boxWidth > 0 ? layer.boxWidth : null;
+  const wrapLimit = explicitWidth ? Math.max(180, explicitWidth - padding * 2) : 900;
   const wrappedLines = [];
 
   rawLines.forEach((rawLine) => {
@@ -172,19 +173,12 @@ export function getTextBoxMetrics(ctx, layer) {
     words.forEach((word) => {
       if (!word) return;
       const candidate = current ? `${current} ${word}` : word;
-      const candidateWidth = ctx.measureText(candidate).width;
-      const currentWidth = current ? ctx.measureText(current).width : 0;
 
       if (!current) {
         current = word;
-      } else if (candidateWidth <= preferredWidth) {
+      } else if (ctx.measureText(candidate).width <= wrapLimit) {
         current = candidate;
       } else {
-        wrappedLines.push(current);
-        current = word;
-      }
-
-      if (currentWidth > preferredWidth && candidateWidth > preferredWidth && currentWidth <= preferredWidth) {
         wrappedLines.push(current);
         current = word;
       }
@@ -193,12 +187,12 @@ export function getTextBoxMetrics(ctx, layer) {
     if (current) wrappedLines.push(current);
   });
 
-  let maxWidth = 0;
+  let maxWidth = 180;
   wrappedLines.forEach((line) => {
-    maxWidth = Math.max(maxWidth, ctx.measureText(line).width);
+    maxWidth = Math.max(maxWidth, ctx.measureText(line).width + padding * 2);
   });
 
-  const width = Math.max(180, maxWidth + padding * 2, layer.boxWidth || 0);
+  const width = Math.max(180, explicitWidth || maxWidth);
   const height = Math.max(60, (wrappedLines.length || 1) * lineHeight + padding * 2, layer.boxHeight || 0);
 
   return {
