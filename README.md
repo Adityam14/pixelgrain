@@ -1,6 +1,6 @@
-# Daily Culture
+# Rare Society
 
-The Daily Culture Studio.
+The Rare Society Studio.
 
 This project is structured for easier editing and maintenance.
 
