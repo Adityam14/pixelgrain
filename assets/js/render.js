@@ -23,15 +23,147 @@ export function resizeCanvasDisplay(app) {
   app.canvas.style.transformOrigin = 'center center';
 }
 
+export function getLayoutRegions(app) {
+  const cols = Math.max(1, app.state.postLayout.columns || 1);
+  const rows = Math.max(1, app.state.postLayout.rows || 1);
+  const gap = Math.max(0, app.state.postLayout.gap || 0);
+  const margin = 0;
+  const innerW = app.canvas.width - margin * 2;
+  const innerH = app.canvas.height - margin * 2;
+  const totalGapX = gap * (cols - 1);
+  const totalGapY = gap * (rows - 1);
+  const regionW = (innerW - totalGapX) / cols;
+  const regionH = (innerH - totalGapY) / rows;
+
+  const regions = [];
+  for (let row = 0; row < rows; row += 1) {
+    for (let col = 0; col < cols; col += 1) {
+      regions.push({
+        x: margin + col * (regionW + gap),
+        y: margin + row * (regionH + gap),
+        w: regionW,
+        h: regionH
+      });
+    }
+  }
+  return regions;
+}
+
+function drawLayoutGuides(app) {
+  const cols = Math.max(1, app.state.postLayout.columns || 1);
+  const rows = Math.max(1, app.state.postLayout.rows || 1);
+  if (cols <= 1 && rows <= 1) return;
+
+  const { ctx } = app;
+  ctx.save();
+  ctx.strokeStyle = 'rgba(255,255,255,0.24)';
+  ctx.setLineDash([2, 7]);
+  ctx.lineWidth = 1;
+  const gap = Math.max(0, app.state.postLayout.gap || 0);
+  const margin = 0;
+  const innerW = app.canvas.width - margin * 2;
+  const innerH = app.canvas.height - margin * 2;
+  const totalGapX = gap * (cols - 1);
+  const totalGapY = gap * (rows - 1);
+  const regionW = (innerW - totalGapX) / cols;
+  const regionH = (innerH - totalGapY) / rows;
+
+  for (let col = 1; col < cols; col += 1) {
+    const x = margin + col * regionW + (col - 1) * gap + gap / 2;
+    ctx.beginPath();
+    ctx.moveTo(x, margin);
+    ctx.lineTo(x, margin + innerH);
+    ctx.stroke();
+  }
+
+  for (let row = 1; row < rows; row += 1) {
+    const y = margin + row * regionH + (row - 1) * gap + gap / 2;
+    ctx.beginPath();
+    ctx.moveTo(margin, y);
+    ctx.lineTo(margin + innerW, y);
+    ctx.stroke();
+  }
+  ctx.restore();
+}
+
+function drawMediaSlot(app, media, region) {
+  if (!media) return;
+  const { ctx } = app;
+  ctx.save();
+  ctx.beginPath();
+  ctx.rect(region.x, region.y, region.w, region.h);
+  ctx.clip();
+
+  const sourceW = media.videoWidth || media.width || 1;
+  const sourceH = media.videoHeight || media.height || 1;
+  const scale = Math.max(region.w / sourceW, region.h / sourceH);
+  const drawW = sourceW * scale;
+  const drawH = sourceH * scale;
+  const drawX = region.x + (region.w - drawW) / 2;
+  const drawY = region.y + (region.h - drawH) / 2;
+
+  ctx.drawImage(media, drawX, drawY, drawW, drawH);
+  ctx.restore();
+}
+
+function drawSlotAddButton(app, region, index) {
+  const { ctx } = app;
+  const slotMedia = app.state.postLayout.mediaSlots || [];
+  if (slotMedia[index]) return;
+
+  const radius = Math.min(region.w, region.h) * 0.12;
+  const cx = region.x + region.w / 2;
+  const cy = region.y + region.h / 2;
+
+  ctx.save();
+  ctx.fillStyle = 'rgba(244, 63, 94, 0.9)';
+  ctx.beginPath();
+  ctx.arc(cx, cy, radius, 0, Math.PI * 2);
+  ctx.fill();
+
+  ctx.strokeStyle = '#ffffff';
+  ctx.lineWidth = 3;
+  ctx.beginPath();
+  ctx.moveTo(cx - radius * 0.5, cy);
+  ctx.lineTo(cx + radius * 0.5, cy);
+  ctx.moveTo(cx, cy - radius * 0.5);
+  ctx.lineTo(cx, cy + radius * 0.5);
+  ctx.stroke();
+  ctx.restore();
+}
+
 export function renderCanvas(app) {
   const { ctx } = app;
   ctx.fillStyle = app.state.bgColor;
   ctx.fillRect(0, 0, app.canvas.width, app.canvas.height);
 
-  if (app.isBgVideo && app.bgVideo.readyState >= 2) {
+  const splitColumns = Math.max(1, app.state.postLayout.columns || 1);
+  const splitRows = Math.max(1, app.state.postLayout.rows || 1);
+  const slotMedia = app.state.postLayout.mediaSlots || [];
+
+  if ((splitColumns > 1 || splitRows > 1) && slotMedia.length > 0) {
+    const regions = getLayoutRegions(app);
+    slotMedia.forEach((entry, index) => {
+      if (!entry) {
+        drawSlotAddButton(app, regions[index] || regions[0], index);
+        return;
+      }
+      const region = regions[index] || regions[0];
+      const media = entry.media;
+      if (entry.type === 'video' && media && media.readyState >= 2) {
+        drawMediaSlot(app, media, region);
+      } else if (entry.type === 'image' && media && media.complete) {
+        drawMediaSlot(app, media, region);
+      }
+    });
+  } else if (app.isBgVideo && app.bgVideo.readyState >= 2) {
     drawCoverFitMedia(app, app.bgVideo);
   } else if (app.bgImage && app.bgImage.complete) {
     drawCoverFitMedia(app, app.bgImage);
+  }
+
+  if (splitColumns > 1 || splitRows > 1) {
+    drawLayoutGuides(app);
   }
 
   if (app.state.overlayOpacity > 0) {
@@ -162,7 +294,7 @@ export function renderCanvas(app) {
   }
 
   Object.values(app.state.elements).forEach((el) => {
-    if (el && el.type === 'text' && el.text && el.text.trim()) {
+    if (el && el.type === 'text' && el.visible !== false && el.text && el.text.trim()) {
       drawTextLayer(app, el);
     }
   });
@@ -188,12 +320,23 @@ function drawCoverFitMedia(app, media) {
 function drawInsetFrameLayer(app, inset) {
   const { ctx } = app;
   ctx.save();
-  const size = inset.size;
+  const width = inset.width || inset.size || 380;
+  const height = inset.height || inset.size || 380;
+  const rectX = inset.x - width / 2;
+  const rectY = inset.y - height / 2;
 
   ctx.beginPath();
-  if (inset.shape === 'circle') ctx.arc(inset.x, inset.y, size / 2, 0, Math.PI * 2);
-  else if (inset.shape === 'square') ctx.rect(inset.x - size / 2, inset.y - size / 2, size, size);
-  else ctx.roundRect(inset.x - size / 2, inset.y - size / 2, size, size, 28);
+  if (inset.shape === 'circle') {
+    const size = Math.max(width, height);
+    ctx.arc(inset.x, inset.y, size / 2, 0, Math.PI * 2);
+  } else if (inset.shape === 'square') {
+    const size = Math.max(width, height);
+    ctx.rect(inset.x - size / 2, inset.y - size / 2, size, size);
+  } else if (inset.shape === 'rounded') {
+    ctx.roundRect(rectX, rectY, width, height, inset.radius || 28);
+  } else {
+    ctx.rect(rectX, rectY, width, height);
+  }
   ctx.closePath();
 
   ctx.save();
@@ -205,7 +348,7 @@ function drawInsetFrameLayer(app, inset) {
   if (media && ((app.isInsetVideo && app.insetVideo.readyState >= 2) || (!app.isInsetVideo && media.complete))) {
     const mw = media.videoWidth || media.width;
     const mh = media.videoHeight || media.height;
-    const baseScale = Math.max(size / mw, size / mh);
+    const baseScale = Math.max(width / mw, height / mh);
     const finalScale = baseScale * inset.zoom;
     const nw = mw * finalScale;
     const nh = mh * finalScale;
@@ -223,13 +366,20 @@ function drawInsetFrameLayer(app, inset) {
   }
 
   if (app.state.selectedLayerId === 'inset_frame') {
-    drawBoundingOutline(app, inset.x - size / 2 - 8, inset.y - size / 2 - 8, size + 16, size + 16);
+    if (inset.shape === 'circle') {
+      const diameter = Math.max(width, height);
+      drawBoundingOutline(app, inset.x - diameter / 2 - 8, inset.y - diameter / 2 - 8, diameter + 16, diameter + 16);
+    } else {
+      drawBoundingOutline(app, rectX - 8, rectY - 8, width + 16, height + 16);
+    }
   }
 
   ctx.restore();
 }
 
 function drawTextLayer(app, t) {
+  if (!t || t.visible === false) return;
+
   const { ctx } = app;
   ctx.save();
   ctx.font = `800 ${t.fontSize}px '${t.fontFamily}', sans-serif`;
@@ -243,9 +393,19 @@ function drawTextLayer(app, t) {
   const boxY = t.y;
 
   if (t.showBg) {
-    ctx.fillStyle = hexToRgba(t.bgColor || '#000000', t.bgOpacity ?? 0.8);
     ctx.beginPath();
     ctx.roundRect(boxX, boxY, boxW, boxH, t.bgRadius || 12);
+    if (t.bgGradientEnabled !== false) {
+      const gradient = ctx.createLinearGradient(boxX, boxY + boxH, boxX, boxY);
+      const topColor = t.bgGradientTop || t.bgColor || '#0f172a';
+      const bottomColor = t.bgGradientBottom || t.bgColor || '#000000';
+      gradient.addColorStop(0, hexToRgba(bottomColor, Math.max(0.3, t.bgOpacity ?? 0.8)));
+      gradient.addColorStop(0.55, hexToRgba(bottomColor, Math.max(0.15, (t.bgOpacity ?? 0.8) * 0.7)));
+      gradient.addColorStop(1, hexToRgba(topColor, 0));
+      ctx.fillStyle = gradient;
+    } else {
+      ctx.fillStyle = hexToRgba(t.bgColor || '#000000', t.bgOpacity ?? 0.8);
+    }
     ctx.fill();
   }
 

@@ -4,12 +4,19 @@ export function createInitialState() {
     canvasHeight: 1350,
     bgColor: '#0f172a',
     overlayOpacity: 0.4,
-    selectedLayerId: 'text_main',
+    selectedLayerId: null,
+    postLayout: {
+      columns: 1,
+      rows: 1,
+      gap: 6,
+      mediaSlots: []
+    },
     elements: {
       text_main: {
         id: 'text_main',
         name: 'Headline Text',
         type: 'text',
+        visible: false,
         text: 'CREATING IMPACTFUL\nCULTURAL CONTENT\nFOR THE DIGITAL AGE',
         x: 70,
         y: 920,
@@ -20,6 +27,9 @@ export function createInitialState() {
         textAlign: 'center',
         showBg: true,
         bgColor: '#000000',
+        bgGradientEnabled: true,
+        bgGradientTop: '#0f172a',
+        bgGradientBottom: '#000000',
         bgOpacity: 0.8,
         bgPadding: 16,
         bgRadius: 12,
@@ -32,15 +42,18 @@ export function createInitialState() {
         name: 'Inset Media Frame',
         type: 'inset',
         visible: false,
-        shape: 'circle',
-        size: 380,
+        shape: 'rectangle',
+        width: 500,
+        height: 680,
+        size: 500,
         x: 540,
         y: 480,
         zoom: 1.0,
         panX: 0,
         panY: 0,
         borderWidth: 6,
-        borderColor: '#ffffff'
+        borderColor: '#ffffff',
+        radius: 28
       },
       brand_handle: {
         id: 'brand_handle',
@@ -82,7 +95,7 @@ export function createInitialState() {
         id: 'divider_1',
         name: 'Divider 1',
         type: 'divider',
-        visible: true,
+        visible: false,
         x: 70,
         y: 860,
         width: 850,
@@ -102,25 +115,113 @@ export function hexToRgba(hex, alpha) {
   return `rgba(${r}, ${g}, ${b}, ${alpha})`;
 }
 
+function serializeMediaEntry(entry) {
+  if (!entry) return null;
+  const src = entry.media?.src || entry.src || '';
+  return {
+    type: entry.type || 'image',
+    src,
+    name: entry.name || ''
+  };
+}
+
+function restoreMediaEntry(entry) {
+  if (!entry) return null;
+  const restored = {
+    type: entry.type || 'image',
+    src: entry.src || '',
+    name: entry.name || ''
+  };
+
+  if (entry.type === 'video') {
+    const media = document.createElement('video');
+    media.src = entry.src || '';
+    media.loop = true;
+    media.muted = true;
+    media.playsInline = true;
+    media.load();
+    restored.media = media;
+    return restored;
+  }
+
+  const media = new Image();
+  media.src = entry.src || '';
+  restored.media = media;
+  return restored;
+}
+
 export function saveHistoryState(app) {
   if (app.historyStep < app.historyStack.length - 1) {
     app.historyStack = app.historyStack.slice(0, app.historyStep + 1);
   }
 
-  app.historyStack.push(JSON.stringify(app.state));
+  const serializedState = {
+    ...app.state,
+    postLayout: {
+      ...app.state.postLayout,
+      mediaSlots: (app.state.postLayout.mediaSlots || []).map(serializeMediaEntry)
+    }
+  };
+
+  const snapshot = {
+    state: serializedState,
+    bgImageSrc: app.bgImage?.src || null,
+    bgVideoSrc: app.bgVideo?.src || null,
+    isBgVideo: !!app.isBgVideo,
+    insetImageSrc: app.insetImage?.src || null,
+    insetVideoSrc: app.insetVideo?.src || null,
+    isInsetVideo: !!app.isInsetVideo
+  };
+
+  app.historyStack.push(JSON.stringify(snapshot));
   if (app.historyStack.length > 30) app.historyStack.shift();
   app.historyStep = app.historyStack.length - 1;
   updateUndoRedoUI(app);
+}
+
+export function restoreHistorySnapshot(app, snapshot) {
+  if (!snapshot) return;
+
+  const restoredState = snapshot.state || createInitialState();
+  restoredState.postLayout.mediaSlots = (restoredState.postLayout?.mediaSlots || []).map(restoreMediaEntry);
+  app.state = restoredState;
+
+  const rebuildMedia = (src, isVideo) => {
+    if (!src) return null;
+    if (isVideo) {
+      const media = document.createElement('video');
+      media.src = src;
+      media.loop = true;
+      media.muted = true;
+      media.playsInline = true;
+      media.load();
+      return media;
+    }
+    const media = new Image();
+    media.src = src;
+    return media;
+  };
+
+  app.bgImage = rebuildMedia(snapshot.bgImageSrc, false);
+  app.bgVideo = rebuildMedia(snapshot.bgVideoSrc, true);
+  app.isBgVideo = !!snapshot.isBgVideo;
+  app.insetImage = rebuildMedia(snapshot.insetImageSrc, false);
+  app.insetVideo = rebuildMedia(snapshot.insetVideoSrc, true);
+  app.isInsetVideo = !!snapshot.isInsetVideo;
+  app.selectedMediaSlot = null;
+  app.pendingMediaSlot = null;
 }
 
 export function updateUndoRedoUI(app) {
   const undoBtn = document.getElementById('undoBtn');
   const redoBtn = document.getElementById('redoBtn');
   const deleteBtn = document.getElementById('deleteSelectedBtn');
+  const hasSelectedMedia = Number.isInteger(app.selectedMediaSlot) && !!app.state.postLayout.mediaSlots?.[app.selectedMediaSlot];
+  const hasSelectedText = !!app.state.selectedLayerId && !!app.state.elements[app.state.selectedLayerId];
 
   if (undoBtn) undoBtn.disabled = app.historyStep <= 0;
   if (redoBtn) redoBtn.disabled = app.historyStep >= app.historyStack.length - 1;
-  if (deleteBtn) deleteBtn.disabled = !app.state.selectedLayerId || !app.state.elements[app.state.selectedLayerId];
+  if (deleteBtn) deleteBtn.disabled = !hasSelectedText && !hasSelectedMedia;
 
   renderLayerChips(app);
 }
@@ -153,12 +254,12 @@ export function renderLayerChips(app) {
 }
 
 export function getActiveTextLayer(app) {
-  if (app.state.selectedLayerId && app.state.elements[app.state.selectedLayerId]?.type === 'text') {
+  if (app.state.selectedLayerId && app.state.elements[app.state.selectedLayerId]?.type === 'text' && app.state.elements[app.state.selectedLayerId].visible !== false) {
     return app.state.elements[app.state.selectedLayerId];
   }
 
-  const firstText = Object.values(app.state.elements).find((el) => el.type === 'text');
-  return firstText || app.state.elements.text_main || null;
+  const firstText = Object.values(app.state.elements).find((el) => el.type === 'text' && el.visible !== false);
+  return firstText || null;
 }
 
 export function getTextBoxMetrics(ctx, layer) {
@@ -209,9 +310,19 @@ export function getTextBoxMetrics(ctx, layer) {
 }
 
 export function syncControlsWithSelectedLayer(app) {
-  const text = getActiveTextLayer(app) || app.state.elements.text_main;
+  const text = getActiveTextLayer(app);
+  const mainTextInput = document.getElementById('mainTextInput');
+  const mainTextInputWrap = document.getElementById('mainTextInputWrap');
+
+  if (mainTextInput) {
+    mainTextInput.disabled = !text;
+    mainTextInput.placeholder = text ? 'Enter headline text...' : 'Add a text box to begin';
+  }
+  if (mainTextInputWrap) {
+    mainTextInputWrap.classList.toggle('hidden', !text);
+  }
+
   if (text) {
-    const mainTextInput = document.getElementById('mainTextInput');
     const fontFamilySelect = document.getElementById('fontFamilySelect');
     const fontSize = document.getElementById('fontSize');
     const lineHeight = document.getElementById('lineHeight');
@@ -221,6 +332,9 @@ export function syncControlsWithSelectedLayer(app) {
     const textBgOpacity = document.getElementById('textBgOpacity');
     const textBgPadding = document.getElementById('textBgPadding');
     const textBgRadius = document.getElementById('textBgRadius');
+    const textBgGradientToggle = document.getElementById('textBgGradientToggle');
+    const textBgGradientTop = document.getElementById('textBgGradientTop');
+    const textBgGradientBottom = document.getElementById('textBgGradientBottom');
 
     if (mainTextInput) mainTextInput.value = text.text;
     if (fontFamilySelect) fontFamilySelect.value = text.fontFamily;
@@ -234,6 +348,9 @@ export function syncControlsWithSelectedLayer(app) {
     if (textBgToggle) textBgToggle.checked = text.showBg;
     if (textBgColorPicker) textBgColorPicker.value = text.bgColor;
     if (textBgOpacity) textBgOpacity.value = text.bgOpacity;
+    if (textBgGradientToggle) textBgGradientToggle.checked = text.bgGradientEnabled !== false;
+    if (textBgGradientTop) textBgGradientTop.value = text.bgGradientTop || text.bgColor || '#0f172a';
+    if (textBgGradientBottom) textBgGradientBottom.value = text.bgGradientBottom || text.bgColor || '#000000';
     const bgOpacityVal = document.getElementById('textBgOpacityVal');
     if (bgOpacityVal) bgOpacityVal.innerText = `${Math.round(text.bgOpacity * 100)}%`;
     if (textBgPadding) textBgPadding.value = text.bgPadding;
@@ -252,6 +369,18 @@ export function syncControlsWithSelectedLayer(app) {
     });
 
     updateWordHighlightPills(app);
+  } else {
+    if (mainTextInput) mainTextInput.value = '';
+    const fontFamilySelect = document.getElementById('fontFamilySelect');
+    if (fontFamilySelect) fontFamilySelect.value = 'Inter';
+    const fontSize = document.getElementById('fontSize');
+    if (fontSize) fontSize.value = 54;
+    const lineHeight = document.getElementById('lineHeight');
+    if (lineHeight) lineHeight.value = 1.25;
+    const textColorPicker = document.getElementById('textColorPicker');
+    if (textColorPicker) textColorPicker.value = '#ffffff';
+    const wordHighlightPills = document.getElementById('wordHighlightPills');
+    if (wordHighlightPills) wordHighlightPills.innerHTML = '';
   }
 
   const activeEl = app.state.elements[app.state.selectedLayerId];

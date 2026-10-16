@@ -1,6 +1,6 @@
-import { getActiveTextLayer, getTextBoxMetrics, saveHistoryState, syncControlsWithSelectedLayer, updateUndoRedoUI, updateWordHighlightPills } from './state.js';
+import { createInitialState, getActiveTextLayer, getTextBoxMetrics, restoreHistorySnapshot, saveHistoryState, syncControlsWithSelectedLayer, updateUndoRedoUI, updateWordHighlightPills } from './state.js';
 import { exportCanvasImage, exportCanvasVideo } from './export.js';
-import { resizeCanvasDisplay } from './render.js';
+import { getLayoutRegions, resizeCanvasDisplay } from './render.js';
 
 export function bindUiEvents(app) {
   const { canvas } = app;
@@ -96,6 +96,106 @@ export function bindUiEvents(app) {
     });
   });
 
+  function renderLayoutAddButtons() {
+    const wrapper = document.getElementById('canvasWrapper');
+    if (!wrapper) return;
+
+    wrapper.querySelectorAll('.slot-media-btn').forEach((node) => node.remove());
+
+    const columns = Math.max(1, app.state.postLayout.columns || 1);
+    const rows = Math.max(1, app.state.postLayout.rows || 1);
+    if (columns <= 1 && rows <= 1) return;
+
+    const canvasRect = app.canvas.getBoundingClientRect();
+    const wrapperRect = wrapper.getBoundingClientRect();
+    const regions = getLayoutRegions(app);
+    const slotMedia = app.state.postLayout.mediaSlots || [];
+
+    regions.forEach((region, index) => {
+      if (index >= columns * rows) return;
+      if (slotMedia[index]) return;
+
+      const btn = document.createElement('button');
+      btn.type = 'button';
+      btn.className = 'slot-media-btn absolute z-20 flex items-center justify-center rounded-full border border-white/30 bg-rose-500 shadow-xl hover:scale-105 transition-transform';
+      btn.style.width = '36px';
+      btn.style.height = '36px';
+      btn.style.left = `${(((region.x + region.w / 2) / app.canvas.width) * canvasRect.width) + (canvasRect.left - wrapperRect.left) - 18}px`;
+      btn.style.top = `${(((region.y + region.h / 2) / app.canvas.height) * canvasRect.height) + (canvasRect.top - wrapperRect.top) - 18}px`;
+      btn.innerHTML = '<i class="fa-solid fa-plus text-sm"></i>';
+      btn.setAttribute('aria-label', 'Add media to this layout');
+      btn.addEventListener('click', (event) => {
+        event.stopPropagation();
+        app.pendingMediaSlot = index;
+        bgMediaInput.click();
+      });
+      wrapper.appendChild(btn);
+    });
+  }
+
+  const applyPostLayout = (cols, rows, preset = 'single') => {
+    const gap = Math.max(0, app.state.postLayout.gap || 0);
+    const textLayers = Object.values(app.state.elements).filter((el) => el && el.type === 'text');
+    const canvasW = app.state.canvasWidth || 1080;
+    const canvasH = app.state.canvasHeight || 1350;
+
+    app.state.postLayout.columns = Math.max(1, cols || 1);
+    app.state.postLayout.rows = Math.max(1, rows || 1);
+
+    if (preset === 'single') {
+      textLayers.forEach((el, index) => {
+        el.x = 50 + (index * 10);
+        el.y = 780 + (index * 12);
+        el.boxWidth = canvasW - 120;
+        el.boxHeight = 210;
+      });
+      app.state.postLayout.mediaSlots = app.state.postLayout.mediaSlots.slice(0, 1);
+      return;
+    }
+
+    const margin = 0;
+    const totalGapX = gap * (app.state.postLayout.columns - 1);
+    const totalGapY = gap * (app.state.postLayout.rows - 1);
+    const blockWidth = (canvasW - margin * 2 - totalGapX) / app.state.postLayout.columns;
+    const blockHeight = (canvasH - margin * 2 - totalGapY) / app.state.postLayout.rows;
+    const slotCount = app.state.postLayout.columns * app.state.postLayout.rows;
+
+    app.state.postLayout.mediaSlots = app.state.postLayout.mediaSlots.slice(0, slotCount);
+
+    textLayers.forEach((el, index) => {
+      const col = index % app.state.postLayout.columns;
+      const row = Math.floor(index / app.state.postLayout.columns);
+      el.x = margin + col * (blockWidth + gap);
+      el.y = margin + row * (blockHeight + gap) + 18;
+      el.boxWidth = Math.max(160, Math.round(blockWidth - 60));
+      el.boxHeight = Math.max(110, Math.round(blockHeight - 90));
+    });
+  };
+
+  document.querySelectorAll('.layout-btn').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      document.querySelectorAll('.layout-btn').forEach((b) => {
+        b.classList.remove('border-rose-500', 'bg-rose-500/10', 'text-rose-300');
+        b.classList.add('border-slate-800', 'bg-slate-800', 'text-slate-300');
+      });
+      btn.classList.add('border-rose-500', 'bg-rose-500/10', 'text-rose-300');
+
+      const cols = parseInt(btn.dataset.cols, 10) || 1;
+      const rows = parseInt(btn.dataset.rows, 10) || 1;
+      applyPostLayout(cols, rows, btn.dataset.preset || 'single');
+      renderLayoutAddButtons();
+      saveHistoryState(app);
+    });
+  });
+
+  document.getElementById('postLayoutGap').addEventListener('input', (e) => {
+    app.state.postLayout.gap = parseInt(e.target.value, 10);
+    document.getElementById('postLayoutGapVal').innerText = `${app.state.postLayout.gap}px`;
+    applyPostLayout(app.state.postLayout.columns || 1, app.state.postLayout.rows || 1);
+    renderLayoutAddButtons();
+    saveHistoryState(app);
+  });
+
   document.getElementById('applyCustomDimBtn').addEventListener('click', () => {
     const w = parseInt(document.getElementById('customWidthInput').value, 10);
     const h = parseInt(document.getElementById('customHeightInput').value, 10);
@@ -103,6 +203,7 @@ export function bindUiEvents(app) {
       app.state.canvasWidth = w;
       app.state.canvasHeight = h;
       resizeCanvasDisplay(app);
+      renderLayoutAddButtons();
       saveHistoryState(app);
     }
   });
@@ -119,20 +220,55 @@ export function bindUiEvents(app) {
     saveHistoryState(app);
   });
 
-  document.getElementById('bgMediaInput').addEventListener('change', (e) => {
-    const file = e.target.files[0];
-    if (!file) return;
-    const url = URL.createObjectURL(file);
-    if (file.type.startsWith('video/')) {
-      app.isBgVideo = true;
-      app.bgVideo.src = url;
-      app.bgVideo.load();
-      app.bgVideo.play().catch((err) => console.log(err));
-    } else {
-      app.isBgVideo = false;
-      app.bgImage = new Image();
-      app.bgImage.src = url;
+  const bgMediaInput = document.getElementById('bgMediaInput');
+  bgMediaInput.multiple = true;
+
+  bgMediaInput.addEventListener('change', (e) => {
+    const files = Array.from(e.target.files || []);
+    if (!files.length) return;
+
+    const slotCount = Math.max(1, (app.state.postLayout.columns || 1) * (app.state.postLayout.rows || 1));
+    const targetSlot = Number.isInteger(app.pendingMediaSlot) ? app.pendingMediaSlot : null;
+    const nextSlots = [...(app.state.postLayout.mediaSlots || Array(slotCount).fill(null))];
+
+    files.forEach((file, fileIndex) => {
+      const url = URL.createObjectURL(file);
+      const isVideo = file.type.startsWith('video/');
+      const mediaEntry = isVideo ? (() => {
+        const video = document.createElement('video');
+        video.src = url;
+        video.loop = true;
+        video.muted = true;
+        video.playsInline = true;
+        video.load();
+        video.play().catch(() => {});
+        return { type: 'video', media: video };
+      })() : (() => {
+        const image = new Image();
+        image.src = url;
+        return { type: 'image', media: image };
+      })();
+
+      const slotIndex = targetSlot !== null ? targetSlot + fileIndex : fileIndex;
+      if (slotIndex >= 0 && slotIndex < slotCount) {
+        nextSlots[slotIndex] = mediaEntry;
+      }
+    });
+
+    app.state.postLayout.mediaSlots = nextSlots.slice(0, slotCount);
+    app.pendingMediaSlot = null;
+    renderLayoutAddButtons();
+
+    if (slotCount === 1 && app.state.postLayout.mediaSlots[0]) {
+      app.bgImage = app.state.postLayout.mediaSlots[0].type === 'image' ? app.state.postLayout.mediaSlots[0].media : null;
+      app.isBgVideo = app.state.postLayout.mediaSlots[0].type === 'video';
+      app.bgVideo = app.state.postLayout.mediaSlots[0].type === 'video' ? app.state.postLayout.mediaSlots[0].media : app.bgVideo;
+      if (app.state.postLayout.mediaSlots[0].type === 'image') {
+        app.bgVideo.pause?.();
+        app.bgVideo.src = '';
+      }
     }
+
     saveHistoryState(app);
   });
 
@@ -141,6 +277,8 @@ export function bindUiEvents(app) {
     app.isBgVideo = false;
     app.bgVideo.pause();
     app.bgVideo.src = '';
+    app.state.postLayout.mediaSlots = [];
+    renderLayoutAddButtons();
     saveHistoryState(app);
   });
 
@@ -180,9 +318,19 @@ export function bindUiEvents(app) {
     });
   });
 
-  document.getElementById('insetSize').addEventListener('input', (e) => {
-    app.state.elements.inset_frame.size = parseInt(e.target.value, 10);
-    document.getElementById('insetSizeVal').innerText = `${e.target.value}px`;
+  document.getElementById('insetWidth').addEventListener('input', (e) => {
+    const nextWidth = parseInt(e.target.value, 10);
+    app.state.elements.inset_frame.width = nextWidth;
+    app.state.elements.inset_frame.size = nextWidth;
+    document.getElementById('insetWidthVal').innerText = `${nextWidth}px`;
+    saveHistoryState(app);
+  });
+
+  document.getElementById('insetHeight').addEventListener('input', (e) => {
+    const nextHeight = parseInt(e.target.value, 10);
+    app.state.elements.inset_frame.height = nextHeight;
+    app.state.elements.inset_frame.size = nextHeight;
+    document.getElementById('insetHeightVal').innerText = `${nextHeight}px`;
     saveHistoryState(app);
   });
 
@@ -243,6 +391,24 @@ export function bindUiEvents(app) {
   document.getElementById('textBgToggle').addEventListener('change', (e) => {
     const activeText = getActiveTextLayer(app) || app.state.elements.text_main;
     if (activeText) activeText.showBg = e.target.checked;
+    saveHistoryState(app);
+  });
+
+  document.getElementById('textBgGradientToggle').addEventListener('change', (e) => {
+    const activeText = getActiveTextLayer(app) || app.state.elements.text_main;
+    if (activeText) activeText.bgGradientEnabled = e.target.checked;
+    saveHistoryState(app);
+  });
+
+  document.getElementById('textBgGradientTop').addEventListener('input', (e) => {
+    const activeText = getActiveTextLayer(app) || app.state.elements.text_main;
+    if (activeText) activeText.bgGradientTop = e.target.value;
+    saveHistoryState(app);
+  });
+
+  document.getElementById('textBgGradientBottom').addEventListener('input', (e) => {
+    const activeText = getActiveTextLayer(app) || app.state.elements.text_main;
+    if (activeText) activeText.bgGradientBottom = e.target.value;
     saveHistoryState(app);
   });
 
@@ -506,8 +672,12 @@ export function bindUiEvents(app) {
 
     const inset = app.state.elements.inset_frame;
     if (!hit && inset && inset.visible) {
-      const dist = Math.hypot(mouseX - inset.x, mouseY - inset.y);
-      if (dist <= inset.size / 2) hit = inset.id;
+      const width = inset.width || inset.size || 380;
+      const height = inset.height || inset.size || 380;
+      const left = inset.x - width / 2;
+      const top = inset.y - height / 2;
+      const insideRect = mouseX >= left && mouseX <= left + width && mouseY >= top && mouseY <= top + height;
+      if (insideRect) hit = inset.id;
     }
 
     const handle = app.state.elements.brand_handle;
@@ -519,6 +689,22 @@ export function bindUiEvents(app) {
     if (!hit && swipe && swipe.visible) {
       if (Math.abs(mouseX - (swipe.x - 80)) < 120 && Math.abs(mouseY - swipe.y) < 30) hit = swipe.id;
     }
+
+    if (!hit && (app.state.postLayout.columns > 1 || app.state.postLayout.rows > 1)) {
+      const layoutRegions = getLayoutRegions(app);
+      const clickedSlot = layoutRegions.findIndex((region) => {
+        return mouseX >= region.x && mouseX <= region.x + region.w && mouseY >= region.y && mouseY <= region.y + region.h;
+      });
+      if (clickedSlot >= 0) {
+        app.selectedMediaSlot = clickedSlot;
+        app.state.selectedLayerId = null;
+        syncControlsWithSelectedLayer(app);
+        updateUndoRedoUI(app);
+        return;
+      }
+    }
+
+    app.selectedMediaSlot = null;
 
     if (!hit) {
       Object.values(app.state.elements).forEach((el) => {
@@ -643,25 +829,44 @@ export function bindUiEvents(app) {
     }
   });
 
-  document.getElementById('undoBtn').onclick = () => {
-    if (app.historyStep > 0) {
+  const restoreHistoryEntry = (direction) => {
+    if (direction === 'undo' && app.historyStep > 0) {
       app.historyStep--;
-      app.state = JSON.parse(app.historyStack[app.historyStep]);
-      syncControlsWithSelectedLayer(app);
-      updateUndoRedoUI(app);
+    } else if (direction === 'redo' && app.historyStep < app.historyStack.length - 1) {
+      app.historyStep++;
+    } else {
+      return;
     }
+
+    const snapshot = JSON.parse(app.historyStack[app.historyStep]);
+    restoreHistorySnapshot(app, snapshot);
+    renderLayoutAddButtons();
+    syncControlsWithSelectedLayer(app);
+    updateUndoRedoUI(app);
   };
 
-  document.getElementById('redoBtn').onclick = () => {
-    if (app.historyStep < app.historyStack.length - 1) {
-      app.historyStep++;
-      app.state = JSON.parse(app.historyStack[app.historyStep]);
-      syncControlsWithSelectedLayer(app);
-      updateUndoRedoUI(app);
-    }
-  };
+  document.getElementById('undoBtn').onclick = () => restoreHistoryEntry('undo');
+
+  document.getElementById('redoBtn').onclick = () => restoreHistoryEntry('redo');
 
   document.getElementById('deleteSelectedBtn').onclick = () => {
+    if (Number.isInteger(app.selectedMediaSlot) && app.state.postLayout.mediaSlots?.[app.selectedMediaSlot]) {
+      app.state.postLayout.mediaSlots[app.selectedMediaSlot] = null;
+      app.selectedMediaSlot = null;
+      app.state.selectedLayerId = null;
+      renderLayoutAddButtons();
+      saveHistoryState(app);
+      updateUndoRedoUI(app);
+      return;
+    }
+
+    if (Number.isInteger(app.selectedMediaSlot) && !app.state.postLayout.mediaSlots?.[app.selectedMediaSlot]) {
+      app.selectedMediaSlot = null;
+      app.state.selectedLayerId = null;
+      renderLayoutAddButtons();
+      return;
+    }
+
     if (!app.state.selectedLayerId) return;
     const target = app.state.elements[app.state.selectedLayerId];
     if (target) {
@@ -738,29 +943,12 @@ export function bindUiEvents(app) {
   });
 
   document.getElementById('resetCanvasBtn').onclick = () => {
-    app.state.elements.text_main.text = 'CREATING IMPACTFUL\nCULTURAL CONTENT\nFOR THE DIGITAL AGE';
-    app.state.elements.text_main.x = 70;
-    app.state.elements.text_main.y = 920;
-    app.state.elements.text_main.textAlign = 'center';
-    app.state.elements.text_main.wordHighlights = {};
-    app.state.elements.text_main.boxWidth = 0;
-    app.state.elements.text_main.boxHeight = 0;
-
-    app.state.elements.inset_frame.visible = false;
-    app.state.elements.inset_frame.x = 540;
-    app.state.elements.inset_frame.y = 480;
-
-    app.state.elements.brand_handle.visible = true;
-    app.state.elements.brand_handle.x = 540;
-    app.state.elements.brand_handle.y = 75;
-
-    app.state.elements.brand_swipe.visible = true;
-    app.state.elements.brand_swipe.x = 1010;
-    app.state.elements.brand_swipe.y = 1280;
-
-    app.state.elements.divider_1.width = 850;
-    app.state.elements.divider_1.y = 860;
-
+    const fresh = createInitialState();
+    app.state = fresh;
+    app.state.selectedLayerId = null;
+    app.selectedMediaSlot = null;
+    app.pendingMediaSlot = null;
+    renderLayoutAddButtons();
     syncControlsWithSelectedLayer(app);
     saveHistoryState(app);
   };

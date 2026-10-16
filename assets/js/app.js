@@ -25,6 +25,8 @@ document.addEventListener('DOMContentLoaded', () => {
     pinchStartDistance: 0,
     pinchStartZoom: 1,
     activePointers: new Map(),
+    pendingMediaSlot: null,
+    selectedMediaSlot: null,
     recordedChunks: [],
     mediaRecorder: null
   };
