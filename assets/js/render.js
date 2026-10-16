@@ -70,10 +70,24 @@ export function renderCanvas(app) {
   const handle = app.state.elements.brand_handle;
   if (handle && handle.visible && handle.text) {
     ctx.save();
+    const iconGlyph = handle.icon && handle.icon !== 'none' && handle.icon !== 'custom' ? {
+      star: '✦',
+      camera: '◉',
+      flash: '✧',
+      dot: '◎',
+      leaf: '❋'
+    }[handle.icon] || '' : '';
+    const iconSize = handle.iconSize || 18;
+    const gap = 8;
     ctx.font = `600 ${handle.fontSize || 18}px 'Inter', sans-serif`;
     const textMetrics = ctx.measureText(handle.text);
+    const iconMetrics = iconGlyph ? ctx.measureText(iconGlyph) : { width: 0 };
+    const customIconImage = handle.customIconData ? new Image() : null;
+    if (customIconImage) customIconImage.src = handle.customIconData;
+    const iconWidth = handle.icon === 'custom' && customIconImage && customIconImage.width ? customIconImage.width : iconMetrics.width;
+    const totalW = textMetrics.width + (iconGlyph || handle.icon === 'custom' ? iconWidth + gap : 0);
     const padX = handle.showBg ? (handle.bgPadding || 18) : 8;
-    const boxW = handle.showBg ? textMetrics.width + padX * 2 : textMetrics.width + 12;
+    const boxW = handle.showBg ? totalW + padX * 2 : totalW + 12;
     const boxH = handle.showBg ? (handle.fontSize || 18) + (handle.bgPadding || 18) : (handle.fontSize || 18) + 8;
     const posX = handle.x - boxW / 2;
     const posY = handle.y - boxH / 2;
@@ -88,10 +102,26 @@ export function renderCanvas(app) {
       ctx.stroke();
     }
 
-    ctx.fillStyle = handle.textColor || '#ffffff';
-    ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
-    ctx.fillText(handle.text, handle.x, handle.y);
+    let textStartX = handle.x - totalW / 2;
+    if (handle.icon === 'custom' && handle.customIconData && customIconImage) {
+      const targetSize = iconSize || 18;
+      const imageWidth = Math.max(10, targetSize);
+      const imageHeight = Math.max(10, targetSize);
+      ctx.drawImage(customIconImage, textStartX, handle.y - imageHeight / 2, imageWidth, imageHeight);
+      textStartX += imageWidth + gap;
+    } else if (iconGlyph) {
+      ctx.font = `600 ${iconSize}px 'Inter', sans-serif`;
+      ctx.fillStyle = handle.iconColor || handle.textColor || '#ffffff';
+      ctx.textAlign = 'left';
+      ctx.fillText(iconGlyph, textStartX, handle.y);
+      textStartX += iconMetrics.width + gap;
+    }
+
+    ctx.font = `600 ${handle.fontSize || 18}px 'Inter', sans-serif`;
+    ctx.fillStyle = handle.textColor || '#ffffff';
+    ctx.textAlign = 'left';
+    ctx.fillText(handle.text, textStartX, handle.y);
 
     if (app.state.selectedLayerId === 'brand_handle') {
       drawBoundingOutline(app, posX - 4, posY - 4, boxW + 8, boxH + 8);

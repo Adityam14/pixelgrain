@@ -283,6 +283,38 @@ export function bindUiEvents(app) {
     saveHistoryState(app);
   });
 
+  document.getElementById('handleIconSelect').addEventListener('change', (e) => {
+    app.state.elements.brand_handle.icon = e.target.value;
+    if (e.target.value !== 'custom') {
+      app.state.elements.brand_handle.customIconData = '';
+    }
+    saveHistoryState(app);
+  });
+
+  document.getElementById('handleIconUpload').addEventListener('change', (e) => {
+    const file = e.target.files && e.target.files[0];
+    if (!file) return;
+    const reader = new FileReader();
+    reader.onload = () => {
+      app.state.elements.brand_handle.customIconData = reader.result;
+      app.state.elements.brand_handle.icon = 'custom';
+      document.getElementById('handleIconSelect').value = 'custom';
+      saveHistoryState(app);
+    };
+    reader.readAsDataURL(file);
+  });
+
+  document.getElementById('handleIconColor').addEventListener('input', (e) => {
+    app.state.elements.brand_handle.iconColor = e.target.value;
+    saveHistoryState(app);
+  });
+
+  document.getElementById('handleIconSize').addEventListener('input', (e) => {
+    app.state.elements.brand_handle.iconSize = parseInt(e.target.value, 10);
+    document.getElementById('handleIconSizeVal').innerText = `${e.target.value}px`;
+    saveHistoryState(app);
+  });
+
   document.getElementById('handleTextColor').addEventListener('input', (e) => {
     app.state.elements.brand_handle.textColor = e.target.value;
     saveHistoryState(app);

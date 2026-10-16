@@ -3,7 +3,7 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <title>The Daily Culture Club - Post & Reel Editor</title>
+    <title>Rare Society - Post & Reel Editor</title>
 
     <script src="https://cdn.tailwindcss.com"></script>
     <link rel="preconnect" href="https://fonts.googleapis.com" />
@@ -25,7 +25,7 @@
         </div>
         <div>
           <h1 class="font-black text-lg tracking-tight bg-gradient-to-r from-white via-slate-200 to-slate-400 bg-clip-text text-transparent">
-            The Daily Culture Club
+            Rare Society
           </h1>
           <p class="text-[11px] text-rose-400 font-semibold tracking-wider uppercase flex items-center gap-1.5">
             <span class="w-1.5 h-1.5 rounded-full bg-rose-500 animate-ping"></span> Studio Editor
@@ -398,9 +398,40 @@
                 <input type="checkbox" id="showHandleToggle" checked class="w-4 h-4 accent-sky-500 rounded cursor-pointer" />
               </div>
 
-              <input type="text" id="handleInput" value="@thedailycultureclub" class="w-full bg-slate-950 border border-slate-800 rounded-lg p-2 text-xs text-slate-100 font-mono" />
+              <input type="text" id="handleInput" value="@rare.society.in" class="w-full bg-slate-950 border border-slate-800 rounded-lg p-2 text-xs text-slate-100 font-mono" />
 
               <div class="space-y-3 pt-3 border-t border-slate-800/80">
+                <div class="grid grid-cols-2 gap-2">
+                  <label class="text-xs text-slate-300">Watermark Icon</label>
+                  <select id="handleIconSelect" class="w-full bg-slate-950 border border-slate-800 rounded-lg p-2 text-[11px] text-slate-100">
+                    <option value="star">Star</option>
+                    <option value="camera">Camera</option>
+                    <option value="flash">Flash</option>
+                    <option value="dot">Dot</option>
+                    <option value="leaf">Leaf</option>
+                    <option value="custom">Custom</option>
+                    <option value="none">None</option>
+                  </select>
+                </div>
+
+                <div class="space-y-2">
+                  <label class="text-xs text-slate-300 block">Upload custom icon</label>
+                  <input id="handleIconUpload" type="file" accept="image/*" class="block w-full text-[11px] text-slate-300 file:mr-3 file:py-2 file:px-3 file:rounded-lg file:border-0 file:bg-slate-800 file:text-slate-100 file:font-medium file:cursor-pointer" />
+                </div>
+
+                <div class="flex items-center justify-between">
+                  <span class="text-xs text-slate-300">Icon Color</span>
+                  <input type="color" id="handleIconColor" value="#f8fafc" class="w-8 h-8 rounded bg-slate-800 border border-slate-700" />
+                </div>
+
+                <div>
+                  <div class="flex justify-between text-xs mb-1">
+                    <span class="text-slate-300">Icon Size</span>
+                    <span id="handleIconSizeVal" class="text-slate-400 font-mono">18px</span>
+                  </div>
+                  <input type="range" id="handleIconSize" min="10" max="32" value="18" class="w-full" />
+                </div>
+
                 <div class="flex items-center justify-between">
                   <span class="text-xs text-slate-300">Text Color</span>
                   <input type="color" id="handleTextColor" value="#ffffff" class="w-8 h-8 rounded bg-slate-800 border border-slate-700" />

@@ -47,7 +47,7 @@ export function createInitialState() {
         name: 'Handle Watermark',
         type: 'handle',
         visible: true,
-        text: '@thedailycultureclub',
+        text: '@rare.society.in',
         textColor: '#ffffff',
         showBg: true,
         bgColor: '#0b1324',
@@ -55,6 +55,10 @@ export function createInitialState() {
         bgPadding: 18,
         bgRadius: 18,
         fontSize: 18,
+        icon: 'star',
+        iconColor: '#f8fafc',
+        iconSize: 18,
+        customIconData: '',
         x: 540,
         y: 75
       },
@@ -280,6 +284,9 @@ export function syncControlsWithSelectedLayer(app) {
     const handleBgPadding = document.getElementById('handleBgPadding');
     const handleBgRadius = document.getElementById('handleBgRadius');
     const handleFontSize = document.getElementById('handleFontSize');
+    const handleIconSelect = document.getElementById('handleIconSelect');
+    const handleIconColor = document.getElementById('handleIconColor');
+    const handleIconSize = document.getElementById('handleIconSize');
 
     if (showHandleToggle) showHandleToggle.checked = handleEl.visible;
     if (handleInput) handleInput.value = handleEl.text;
@@ -290,15 +297,20 @@ export function syncControlsWithSelectedLayer(app) {
     if (handleBgPadding) handleBgPadding.value = handleEl.bgPadding;
     if (handleBgRadius) handleBgRadius.value = handleEl.bgRadius;
     if (handleFontSize) handleFontSize.value = handleEl.fontSize;
+    if (handleIconSelect) handleIconSelect.value = handleEl.icon || 'star';
+    if (handleIconColor) handleIconColor.value = handleEl.iconColor || '#ffffff';
+    if (handleIconSize) handleIconSize.value = handleEl.iconSize || 18;
 
     const handleBgOpacityVal = document.getElementById('handleBgOpacityVal');
     const handleBgPaddingVal = document.getElementById('handleBgPaddingVal');
     const handleBgRadiusVal = document.getElementById('handleBgRadiusVal');
     const handleFontSizeVal = document.getElementById('handleFontSizeVal');
+    const handleIconSizeVal = document.getElementById('handleIconSizeVal');
     if (handleBgOpacityVal) handleBgOpacityVal.innerText = `${Math.round(handleEl.bgOpacity * 100)}%`;
     if (handleBgPaddingVal) handleBgPaddingVal.innerText = `${handleEl.bgPadding}px`;
     if (handleBgRadiusVal) handleBgRadiusVal.innerText = `${handleEl.bgRadius}px`;
     if (handleFontSizeVal) handleFontSizeVal.innerText = `${handleEl.fontSize}px`;
+    if (handleIconSizeVal) handleIconSizeVal.innerText = `${handleEl.iconSize || 18}px`;
   }
 
   if (swipeEl) {
