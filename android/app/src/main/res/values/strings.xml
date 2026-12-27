@@ -1,0 +1,7 @@
+<?xml version='1.0' encoding='utf-8'?>
+<resources>
+    <string name="app_name">Pixelgrain</string>
+    <string name="title_activity_main">Pixelgrain</string>
+    <string name="package_name">com.pixelgrain.app</string>
+    <string name="custom_url_scheme">com.pixelgrain.app</string>
+</resources>

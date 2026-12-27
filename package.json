@@ -1,5 +1,10 @@
 {
-  "name": "daily-culture",
+  "name": "pixelgrain",
   "private": true,
-  "type": "module"
+  "type": "module",
+  "dependencies": {
+    "@capacitor/android": "^9.2.1",
+    "@capacitor/cli": "^9.2.1",
+    "@capacitor/core": "^9.2.1"
+  }
 }
