@@ -1,6 +1,6 @@
-# Rare Society
+# PixelGrain
 
-The Rare Society Studio.
+The PixelGrain Studio.
 
 This project is structured for easier editing and maintenance.
 
@@ -20,3 +20,4 @@ This project is structured for easier editing and maintenance.
 - Modify controls and interactions in `assets/js/ui.js`
 - Update export actions in `assets/js/export.js`
 - Start the app from `assets/js/app.js`
+# pixelgrain
